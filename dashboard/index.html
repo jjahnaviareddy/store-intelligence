@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Purplle Store Intelligence — Live Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #0a0c10;
+    --surface:   #111318;
+    --surface2:  #181c24;
+    --border:    #252a35;
+    --accent:    #e8417a;
+    --accent2:   #f97316;
+    --green:     #22d3a0;
+    --blue:      #3b8bff;
+    --yellow:    #fbbf24;
+    --text:      #e8eaf0;
+    --muted:     #6b7280;
+    --font-mono: 'Space Mono', monospace;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(59,139,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(59,139,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,12,16,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    height: 60px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 0.75rem;
+  }
+  .logo-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity:1; transform:scale(1); }
+    50%      { opacity:0.5; transform:scale(1.4); }
+  }
+  .logo-text {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text);
+  }
+  .logo-text span { color: var(--accent); }
+
+  .header-right {
+    display: flex; align-items: center; gap: 1.5rem;
+  }
+  .ws-status {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    display: flex; align-items: center; gap: 0.5rem;
+    color: var(--muted);
+  }
+  .ws-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .ws-dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .clock {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  /* ── Layout ── */
+  main {
+    position: relative; z-index: 1;
+    padding: 1.5rem 2rem 3rem;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  /* ── KPI row ── */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent-color, var(--accent));
+  }
+  .kpi-card:hover { border-color: var(--accent-color, var(--accent)); }
+
+  .kpi-label {
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+  }
+  .kpi-value {
+    font-family: var(--font-mono);
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text);
+    transition: color 0.3s;
+  }
+  .kpi-sub {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 0.4rem;
+  }
+  .kpi-trend {
+    font-size: 0.75rem;
+    margin-top: 0.3rem;
+  }
+  .trend-up   { color: var(--green); }
+  .trend-down { color: var(--accent); }
+
+  /* ── Middle grid ── */
+  .mid-grid {
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  /* ── Store map ── */
+  .map-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .card-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .card-title::before {
+    content: '';
+    display: inline-block;
+    width: 3px; height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  #store-map {
+    width: 100%;
+    aspect-ratio: 16/9;
+    position: relative;
+    background: var(--surface2);
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .zone-rect {
+    position: absolute;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    transition: background 0.8s ease, border-color 0.3s;
+    cursor: default;
+  }
+  .zone-label {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: rgba(255,255,255,0.5);
+    text-align: center;
+  }
+  .zone-count {
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: rgba(255,255,255,0.9);
+    margin-top: 2px;
+  }
+
+  /* Person dots */
+  .person-dot {
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+    transition: all 0.6s ease;
+    pointer-events: none;
+  }
+
+  /* ── Event feed ── */
+  .feed-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+  }
+  #event-feed {
+    flex: 1;
+    overflow-y: auto;
+    max-height: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .event-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--event-color, var(--blue));
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.72rem;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(10px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .event-type {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--event-color, var(--blue));
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .event-meta {
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+  .event-time {
+    float: right;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+  }
+
+  /* ── Bottom row ── */
+  .bottom-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1rem;
+  }
+
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .chart-wrap {
+    position: relative;
+    height: 180px;
+  }
+
+  /* Anomaly panel */
+  .anomaly-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  #anomaly-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 200px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .anomaly-item {
+    background: rgba(232,65,122,0.07);
+    border: 1px solid rgba(232,65,122,0.2);
+    border-radius: 8px;
+    padding: 0.6rem 0.8rem;
+    font-size: 0.72rem;
+    animation: slideIn 0.3s ease;
+  }
+  .anomaly-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+  .severity-high   { background: rgba(232,65,122,0.2); color: var(--accent); }
+  .severity-medium { background: rgba(249,115,22,0.2); color: var(--accent2); }
+  .severity-low    { background: rgba(251,191,36,0.2); color: var(--yellow); }
+  .anomaly-desc    { color: var(--muted); line-height: 1.4; }
+
+  .empty-state {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    padding: 2rem 0;
+    font-family: var(--font-mono);
+  }
+
+  /* Heatmap legend */
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+  .legend-bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(90deg,
+      rgba(59,139,255,0.15),
+      rgba(34,211,160,0.4),
+      rgba(232,65,122,0.7),
+      rgba(232,65,122,1));
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    <div class="logo-text"><span>Purplle</span> / Store Intelligence</div>
+  </div>
+  <div class="header-right">
+    <div class="ws-status">
+      <div class="ws-dot" id="ws-dot"></div>
+      <span id="ws-label">CONNECTING</span>
+    </div>
+    <div class="clock" id="clock"></div>
+  </div>
+</header>
+
+<main>
+
+  <!-- KPI Row -->
+  <div class="kpi-row">
+    <div class="kpi-card" style="--accent-color: var(--accent)">
+      <div class="kpi-label">Live Footfall</div>
+      <div class="kpi-value" id="kpi-footfall">0</div>
+      <div class="kpi-sub">People in store now</div>
+    </div>
+    <div class="kpi-card" style="--accent-color: var(--green)">
+      <div class="kpi-label">Total Visitors</div>
+      <div class="kpi-value" id="kpi-total">0</div>
+      <div class="kpi-sub">Since tracking started</div>
+    </div>
+    <div class="kpi-card" style="--accent-color: var(--blue)">
+      <div class="kpi-label">Checkout Queue</div>
+      <div class="kpi-value" id="kpi-queue">0</div>
+      <div class="kpi-sub" id="kpi-queue-sub">No alert</div>
+    </div>
+    <div class="kpi-card" style="--accent-color: var(--accent2)">
+      <div class="kpi-label">Conversion Rate</div>
+      <div class="kpi-value" id="kpi-conversion">0%</div>
+      <div class="kpi-sub">Shelf → Checkout</div>
+    </div>
+    <div class="kpi-card" style="--accent-color: var(--yellow)">
+      <div class="kpi-label">Active Anomalies</div>
+      <div class="kpi-value" id="kpi-anomalies">0</div>
+      <div class="kpi-sub" id="kpi-anomaly-sub">All clear</div>
+    </div>
+  </div>
+
+  <!-- Middle -->
+  <div class="mid-grid">
+    <!-- Store Map -->
+    <div class="map-card">
+      <div class="card-title">Live Store Heatmap</div>
+      <div id="store-map"></div>
+      <div class="legend">
+        <span>Low</span>
+        <div class="legend-bar"></div>
+        <span>High Dwell</span>
+      </div>
+    </div>
+
+    <!-- Event Feed -->
+    <div class="feed-card">
+      <div class="card-title">Live Event Stream</div>
+      <div id="event-feed">
+        <div class="empty-state">Waiting for events...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Row -->
+  <div class="bottom-row">
+
+    <!-- Footfall Timeline -->
+    <div class="chart-card">
+      <div class="card-title">Footfall Timeline</div>
+      <div class="chart-wrap">
+        <canvas id="chart-footfall"></canvas>
+      </div>
+    </div>
+
+    <!-- Zone Dwell Bar -->
+    <div class="chart-card">
+      <div class="card-title">Zone Dwell Time (avg sec)</div>
+      <div class="chart-wrap">
+        <canvas id="chart-zones"></canvas>
+      </div>
+    </div>
+
+    <!-- Anomalies -->
+    <div class="anomaly-card">
+      <div class="card-title">Recent Anomalies</div>
+      <div id="anomaly-list">
+        <div class="empty-state">No anomalies detected</div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ── Constants ─────────────────────────────────────────────────────────────────
+const API = '';  // relative — same origin
+const WS_URL = `ws://${location.host}/ws/events`;
+
+const EVENT_COLORS = {
+  person_entered:    '#3b8bff',
+  person_exited:     '#6b7280',
+  zone_entered:      '#22d3a0',
+  zone_exited:       '#6b7280',
+  dwell_started:     '#fbbf24',
+  dwell_ended:       '#6b7280',
+  anomaly_detected:  '#e8417a',
+  loitering_detected:'#f97316',
+  default:           '#3b8bff'
+};
+
+const ZONE_LAYOUT = {
+  entrance: { x:0.00, y:0.00, w:0.30, h:0.15, label:'Entrance' },
+  shelf_a:  { x:0.00, y:0.15, w:0.30, h:0.40, label:'Shelf A' },
+  shelf_b:  { x:0.30, y:0.15, w:0.35, h:0.40, label:'Shelf B' },
+  shelf_c:  { x:0.65, y:0.15, w:0.35, h:0.40, label:'Shelf C' },
+  checkout: { x:0.00, y:0.55, w:0.50, h:0.30, label:'Checkout' },
+  billing:  { x:0.50, y:0.55, w:0.50, h:0.30, label:'Billing' },
+  exit:     { x:0.00, y:0.85, w:1.00, h:0.15, label:'Exit' },
+};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let eventCount = 0;
+const MAX_FEED_ITEMS = 60;
+let footfallHistory = [];
+let zoneIntensities = {};
+let anomalyCount = 0;
+
+// ── Clock ─────────────────────────────────────────────────────────────────────
+function updateClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-IN', { hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Store Map ─────────────────────────────────────────────────────────────────
+const mapEl = document.getElementById('store-map');
+const zoneEls = {};
+
+function initMap() {
+  for (const [id, z] of Object.entries(ZONE_LAYOUT)) {
+    const div = document.createElement('div');
+    div.className = 'zone-rect';
+    div.id = `zone-${id}`;
+    div.style.left   = (z.x * 100) + '%';
+    div.style.top    = (z.y * 100) + '%';
+    div.style.width  = (z.w * 100) + '%';
+    div.style.height = (z.h * 100) + '%';
+    div.style.background = 'rgba(255,255,255,0.02)';
+    div.innerHTML = `
+      <span class="zone-label">${z.label}</span>
+      <span class="zone-count" id="zc-${id}">0</span>
+    `;
+    mapEl.appendChild(div);
+    zoneEls[id] = div;
+  }
+}
+
+function updateMapZone(zoneName, count, intensity) {
+  const el = zoneEls[zoneName];
+  if (!el) return;
+  const countEl = document.getElementById(`zc-${zoneName}`);
+  if (countEl) countEl.textContent = count;
+
+  // Heat colour: blue → teal → pink → red
+  const i = Math.min(intensity, 1);
+  let r, g, b;
+  if (i < 0.33) {
+    const t = i / 0.33;
+    r = Math.round(59  + t * (34  - 59));
+    g = Math.round(139 + t * (211 - 139));
+    b = Math.round(255 + t * (160 - 255));
+  } else if (i < 0.66) {
+    const t = (i - 0.33) / 0.33;
+    r = Math.round(34  + t * (232 - 34));
+    g = Math.round(211 + t * (65  - 211));
+    b = Math.round(160 + t * (122 - 160));
+  } else {
+    const t = (i - 0.66) / 0.34;
+    r = Math.round(232 + t * (180 - 232));
+    g = Math.round(65);
+    b = Math.round(122 + t * (40  - 122));
+  }
+  el.style.background = `rgba(${r},${g},${b},${0.08 + i * 0.35})`;
+  el.style.borderColor = `rgba(${r},${g},${b},${0.2 + i * 0.4})`;
+}
+
+// ── Charts ────────────────────────────────────────────────────────────────────
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { grid: { color: '#252a35' }, ticks: { color: '#6b7280', font: { size: 10 } } },
+    y: { grid: { color: '#252a35' }, ticks: { color: '#6b7280', font: { size: 10 } }, beginAtZero: true }
+  }
+};
+
+// Footfall line chart
+const ctxF = document.getElementById('chart-footfall').getContext('2d');
+const footfallChart = new Chart(ctxF, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      data: [],
+      borderColor: '#3b8bff',
+      backgroundColor: 'rgba(59,139,255,0.08)',
+      borderWidth: 2,
+      pointRadius: 2,
+      fill: true,
+      tension: 0.4
+    }]
+  },
+  options: { ...chartDefaults }
+});
+
+// Zone bar chart
+const ctxZ = document.getElementById('chart-zones').getContext('2d');
+const zoneChart = new Chart(ctxZ, {
+  type: 'bar',
+  data: {
+    labels: Object.keys(ZONE_LAYOUT).map(z => z.replace('_', ' ')),
+    datasets: [{
+      data: new Array(Object.keys(ZONE_LAYOUT).length).fill(0),
+      backgroundColor: [
+        '#3b8bff44','#22d3a044','#22d3a044','#22d3a044',
+        '#e8417a44','#f9731644','#6b728044'
+      ],
+      borderColor: [
+        '#3b8bff','#22d3a0','#22d3a0','#22d3a0',
+        '#e8417a','#f97316','#6b7280'
+      ],
+      borderWidth: 1,
+      borderRadius: 4
+    }]
+  },
+  options: { ...chartDefaults }
+});
+
+// ── Event Feed ─────────────────────────────────────────────────────────────────
+function addEventToFeed(ev) {
+  const feed = document.getElementById('event-feed');
+  const empty = feed.querySelector('.empty-state');
+  if (empty) empty.remove();
+
+  const color = EVENT_COLORS[ev.event_type] || EVENT_COLORS.default;
+  const ts = new Date(ev.timestamp * 1000).toLocaleTimeString('en-IN', { hour12: false });
+  const meta = ev.metadata ? Object.entries(ev.metadata)
+    .filter(([k]) => !['anomaly_type','severity'].includes(k))
+    .map(([k,v]) => `${k}: ${typeof v === 'number' ? v.toFixed(1) : v}`)
+    .join(' · ') : '';
+
+  const item = document.createElement('div');
+  item.className = 'event-item';
+  item.style.setProperty('--event-color', color);
+  item.innerHTML = `
+    <span class="event-time">${ts}</span>
+    <div class="event-type">${ev.event_type.replace(/_/g,' ')}</div>
+    <div class="event-meta">track #${ev.track_id} · ${ev.zone}${meta ? ' · ' + meta : ''}</div>
+  `;
+  feed.insertBefore(item, feed.firstChild);
+
+  // Trim
+  while (feed.children.length > MAX_FEED_ITEMS) {
+    feed.removeChild(feed.lastChild);
+  }
+}
+
+// ── Anomaly Panel ─────────────────────────────────────────────────────────────
+function addAnomaly(ev) {
+  const list = document.getElementById('anomaly-list');
+  const empty = list.querySelector('.empty-state');
+  if (empty) empty.remove();
+
+  const meta = ev.metadata || {};
+  const sev = meta.severity || 'medium';
+  const ts = new Date(ev.timestamp * 1000).toLocaleTimeString('en-IN', { hour12: false });
+
+  const item = document.createElement('div');
+  item.className = 'anomaly-item';
+  item.innerHTML = `
+    <span class="anomaly-badge severity-${sev}">${(meta.anomaly_type || 'anomaly').replace(/_/g,' ')} · ${sev}</span>
+    <div class="anomaly-desc">${meta.description || ev.zone} <span style="float:right;color:#6b7280;font-size:0.6rem">${ts}</span></div>
+  `;
+  list.insertBefore(item, list.firstChild);
+  while (list.children.length > 10) list.removeChild(list.lastChild);
+
+  anomalyCount++;
+  document.getElementById('kpi-anomalies').textContent = anomalyCount;
+  document.getElementById('kpi-anomaly-sub').textContent =
+    `${anomalyCount} event${anomalyCount !== 1 ? 's' : ''} detected`;
+}
+
+// ── API Polling ───────────────────────────────────────────────────────────────
+async function pollAnalytics() {
+  try {
+    const [snapRes, zoneRes, convRes] = await Promise.all([
+      fetch(`${API}/api/v1/footfall/current`),
+      fetch(`${API}/api/v1/zones/heatmap`),
+      fetch(`${API}/api/v1/analytics/conversions`)
+    ]);
+
+    // Footfall
+    const snap = await snapRes.json();
+    const fp = snap.current_footfall || 0;
+    document.getElementById('kpi-footfall').textContent = fp;
+
+    const ts = new Date().toLocaleTimeString('en-IN', { hour12: false, hour:'2-digit', minute:'2-digit' });
+    footfallHistory.push({ t: ts, v: fp });
+    if (footfallHistory.length > 20) footfallHistory.shift();
+    footfallChart.data.labels = footfallHistory.map(x => x.t);
+    footfallChart.data.datasets[0].data = footfallHistory.map(x => x.v);
+    footfallChart.update('none');
+
+    // Zone heatmap
+    const zoneData = (await zoneRes.json()).heatmap || {};
+    const zones = Object.keys(ZONE_LAYOUT);
+    zones.forEach((z, i) => {
+      const d = zoneData[z] || {};
+      updateMapZone(z, d.current_count || 0, d.intensity || 0);
+      zoneChart.data.datasets[0].data[i] = d.avg_dwell_seconds || 0;
+    });
+    zoneChart.update('none');
+
+    // Queue
+    const checkoutCount = (zoneData.checkout?.current_count || 0) +
+                          (zoneData.billing?.current_count  || 0);
+    document.getElementById('kpi-queue').textContent = checkoutCount;
+    if (checkoutCount >= 5) {
+      document.getElementById('kpi-queue').style.color = '#e8417a';
+      document.getElementById('kpi-queue-sub').textContent = '⚠ Queue alert';
+    } else {
+      document.getElementById('kpi-queue').style.color = '';
+      document.getElementById('kpi-queue-sub').textContent = 'Normal';
+    }
+
+    // Conversions
+    const conv = await convRes.json();
+    document.getElementById('kpi-conversion').textContent =
+      (conv.conversion_rate_pct || 0).toFixed(1) + '%';
+
+    // Total visitors
+    const totRes = await fetch(`${API}/api/v1/footfall/total`);
+    const tot = await totRes.json();
+    document.getElementById('kpi-total').textContent = tot.total_visitors || 0;
+
+  } catch(e) {
+    // API not yet reachable — silent fail
+  }
+}
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+function connectWS() {
+  const dot   = document.getElementById('ws-dot');
+  const label = document.getElementById('ws-label');
+
+  let ws;
+  try {
+    ws = new WebSocket(WS_URL);
+  } catch(e) {
+    label.textContent = 'DEMO MODE';
+    startDemoMode();
+    return;
+  }
+
+  ws.onopen = () => {
+    dot.classList.add('live');
+    label.textContent = 'LIVE';
+  };
+
+  ws.onmessage = (msg) => {
+    try {
+      const ev = JSON.parse(msg.data);
+      addEventToFeed(ev);
+      if (ev.event_type === 'anomaly_detected') addAnomaly(ev);
+    } catch(e) {}
+  };
+
+  ws.onclose = () => {
+    dot.classList.remove('live');
+    label.textContent = 'RECONNECTING';
+    setTimeout(connectWS, 3000);
+  };
+
+  ws.onerror = () => {
+    ws.close();
+    label.textContent = 'DEMO MODE';
+    startDemoMode();
+  };
+}
+
+// ── Demo mode (no backend) ────────────────────────────────────────────────────
+function startDemoMode() {
+  document.getElementById('ws-dot').classList.add('live');
+  document.getElementById('ws-label').textContent = 'DEMO';
+
+  const ZONES = Object.keys(ZONE_LAYOUT);
+  const EVENT_TYPES = ['person_entered','zone_entered','zone_exited','dwell_started'];
+  let tid = 1;
+  let demoTotal = 0;
+  let demoAnomalies = 0;
+
+  const zoneCounts = {};
+  ZONES.forEach(z => { zoneCounts[z] = 0; });
+
+  setInterval(() => {
+    // Random event
+    const etype = Math.random() < 0.05 ? 'anomaly_detected'
+                : EVENT_TYPES[Math.floor(Math.random() * EVENT_TYPES.length)];
+    const zone = ZONES[Math.floor(Math.random() * ZONES.length)];
+
+    const ev = {
+      event_type: etype,
+      track_id: Math.ceil(Math.random() * 20),
+      zone,
+      timestamp: Date.now() / 1000,
+      metadata: etype === 'anomaly_detected'
+        ? { anomaly_type: 'crowd_surge', severity: 'high', description: `Demo: ${zone} crowded` }
+        : { dwell_seconds: (Math.random() * 60).toFixed(1) }
+    };
+
+    addEventToFeed(ev);
+    if (etype === 'anomaly_detected') addAnomaly(ev);
+
+    // Update live zone counts
+    ZONES.forEach(z => {
+      zoneCounts[z] = Math.max(0, Math.round(Math.random() * 4));
+    });
+
+    // Simulate intensities
+    const maxI = Math.max(...Object.values(zoneCounts), 1);
+    ZONES.forEach(z => {
+      updateMapZone(z, zoneCounts[z], zoneCounts[z] / maxI);
+    });
+
+    // KPIs
+    const total = Object.values(zoneCounts).reduce((a,b) => a+b, 0);
+    document.getElementById('kpi-footfall').textContent = total;
+
+    demoTotal += Math.random() < 0.3 ? 1 : 0;
+    document.getElementById('kpi-total').textContent = demoTotal + 47;
+
+    const q = (zoneCounts.checkout || 0) + (zoneCounts.billing || 0);
+    document.getElementById('kpi-queue').textContent = q;
+
+    const conv = (20 + Math.random() * 40).toFixed(1);
+    document.getElementById('kpi-conversion').textContent = conv + '%';
+
+    const ts = new Date().toLocaleTimeString('en-IN', { hour12:false, hour:'2-digit', minute:'2-digit' });
+    footfallHistory.push({ t: ts, v: total });
+    if (footfallHistory.length > 20) footfallHistory.shift();
+    footfallChart.data.labels = footfallHistory.map(x => x.t);
+    footfallChart.data.datasets[0].data = footfallHistory.map(x => x.v);
+    footfallChart.update('none');
+
+    ZONES.forEach((z, i) => {
+      zoneChart.data.datasets[0].data[i] = Math.round(Math.random() * 90);
+    });
+    zoneChart.update('none');
+
+  }, 1200);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+initMap();
+connectWS();
+setInterval(pollAnalytics, 3000);
+pollAnalytics();
+</script>
+</body>
+</html>
